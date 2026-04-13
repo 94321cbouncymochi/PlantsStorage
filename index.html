@@ -29,10 +29,11 @@
 <div id="list">Loading...</div>
 
 <script>
-const API_URL = "PASTE_YOUR_EXEC_URL_HERE"; // MUST end in /exec
+const API_URL = "https://script.google.com/macros/s/AKfycbz0ICMA2nECvVGIhrJwHhs5bcN0QAd_TfOcJWDr-p-mkq6mw_x_NQnpHoSUADOv3syr/exec";
 const PASSWORD = "compass1550";
 
 let unlocked = false;
+let plantsCache = []; // 🧠 local cache
 
 // 🔓 Unlock
 function unlock(){
@@ -47,23 +48,19 @@ function unlock(){
   }
 }
 
-// 📥 Load from sheet
+// 📥 Load (sync from sheet)
 async function load(){
   const res = await fetch(API_URL);
-  const text = await res.text();
+  const data = await res.json();
 
-  console.log("RAW:", text); // debug
-
-  const data = JSON.parse(text);
-
-  return data.slice(1).map(row => ({
+  plantsCache = data.slice(1).map(row => ({
     name: row[0],
     price: row[1],
     stock: row[2]
   }));
 }
 
-// ➕ Add
+// ➕ Add (INSTANT UI FIRST)
 async function addPlant(){
   if(!unlocked) return;
 
@@ -71,61 +68,83 @@ async function addPlant(){
   const price = document.getElementById("price").value;
   const stock = document.getElementById("stock").value;
 
-  await fetch(API_URL, {
-    method: "POST",
-    body: JSON.stringify({
-      password: PASSWORD,
-      action: "add",
-      name, price, stock
-    })
-  });
+  const newPlant = {name, price, stock};
 
+  // 🌟 1. Update UI instantly
+  plantsCache.push(newPlant);
   render();
-}
-
-// ❌ Delete
-async function deletePlant(index){
-  if(!unlocked) return;
-
-  await fetch(API_URL, {
-    method: "POST",
-    body: JSON.stringify({
-      password: PASSWORD,
-      action: "delete",
-      index
-    })
-  });
-
-  render();
-}
-
-// 🎨 Render
-async function render(){
-  const list = document.getElementById("list");
-  list.innerHTML = "Loading...";
 
   try {
-    const plants = await load();
-
-    list.innerHTML = plants.length ? "" : "No plants yet 🌱";
-
-    plants.forEach((p,i)=>{
-      list.innerHTML += `
-        <div class="plant">
-          <b>${p.name}</b><br>
-          💰 $${p.price} | 📦 ${p.stock}
-          ${unlocked ? `<br><button onclick="deletePlant(${i})">Delete</button>` : ""}
-        </div>
-      `;
+    // 🌐 2. Send to server
+    await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        password: PASSWORD,
+        action: "add",
+        name, price, stock
+      })
     });
-
   } catch (err){
-    list.innerHTML = "⚠️ Error loading data";
-    console.error(err);
+    // ❌ rollback if failed
+    plantsCache.pop();
+    alert("Failed to save 😭");
+    render();
   }
 }
 
-render();
+// ❌ Delete (INSTANT UI FIRST)
+async function deletePlant(index){
+  if(!unlocked) return;
+
+  const removed = plantsCache[index];
+
+  // 🌟 1. Remove instantly
+  plantsCache.splice(index, 1);
+  render();
+
+  try {
+    // 🌐 2. Send to server
+    await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        password: PASSWORD,
+        action: "delete",
+        index
+      })
+    });
+  } catch (err){
+    // ❌ rollback if failed
+    plantsCache.splice(index, 0, removed);
+    alert("Delete failed 😭");
+    render();
+  }
+}
+
+// 🎨 Render from cache (NOT from server)
+function render(){
+  const list = document.getElementById("list");
+
+  list.innerHTML = plantsCache.length ? "" : "No plants yet 🌱";
+
+  plantsCache.forEach((p,i)=>{
+    list.innerHTML += `
+      <div class="plant">
+        <b>${p.name}</b><br>
+        💰 $${p.price} | 📦 ${p.stock}
+        ${unlocked ? `<br><button onclick="deletePlant(${i})">Delete</button>` : ""}
+      </div>
+    `;
+  });
+}
+
+// 🔄 Initial load
+async function init(){
+  document.getElementById("list").innerHTML = "Loading...";
+  await load();
+  render();
+}
+
+init();
 </script>
 
 </body>
