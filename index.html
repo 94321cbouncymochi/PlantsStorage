@@ -3,33 +3,11 @@
 <head>
   <title>🌿 Plant Inventory</title>
   <style>
-    body {
-      font-family: Arial;
-      background:#0f172a;
-      color:white;
-      text-align:center;
-    }
-    input, button {
-      margin:5px;
-      padding:8px;
-      border-radius:8px;
-      border:none;
-    }
-    button {
-      background:#22c55e;
-      color:black;
-      cursor:pointer;
-    }
-    .locked {
-      opacity:0.4;
-      pointer-events:none;
-    }
-    .plant {
-      background:#1e293b;
-      margin:10px;
-      padding:10px;
-      border-radius:10px;
-    }
+    body { font-family: Arial; background:#0f172a; color:white; text-align:center; }
+    input, button { margin:5px; padding:8px; border-radius:8px; border:none; }
+    button { background:#22c55e; color:black; cursor:pointer; }
+    .locked { opacity:0.4; pointer-events:none; }
+    .plant { background:#1e293b; margin:10px; padding:10px; border-radius:10px; }
   </style>
 </head>
 <body>
@@ -51,22 +29,12 @@
 <div id="list">Loading...</div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbz0ICMA2nECvVGIhrJwHhs5bcN0QAd_TfOcJWDr-p-mkq6mw_x_NQnpHoSUADOv3syr/exec";
+const API_URL = "PASTE_YOUR_EXEC_URL_HERE"; // MUST end in /exec
 const PASSWORD = "compass1550";
 
 let unlocked = false;
 
-// 🔐 Quad Base64 (still here for fun)
-function encode4(str){
-  for(let i=0;i<4;i++) str = btoa(str);
-  return str;
-}
-function decode4(str){
-  for(let i=0;i<4;i++) str = atob(str);
-  return str;
-}
-
-// 🔓 Unlock editor
+// 🔓 Unlock
 function unlock(){
   const input = document.getElementById("password").value;
   if(input === PASSWORD){
@@ -79,10 +47,14 @@ function unlock(){
   }
 }
 
-// 📥 Load plants from Google Sheets
+// 📥 Load from sheet
 async function load(){
   const res = await fetch(API_URL);
-  const data = await res.json();
+  const text = await res.text();
+
+  console.log("RAW:", text); // debug
+
+  const data = JSON.parse(text);
 
   return data.slice(1).map(row => ({
     name: row[0],
@@ -91,7 +63,7 @@ async function load(){
   }));
 }
 
-// ➕ Add plant
+// ➕ Add
 async function addPlant(){
   if(!unlocked) return;
 
@@ -104,16 +76,14 @@ async function addPlant(){
     body: JSON.stringify({
       password: PASSWORD,
       action: "add",
-      name: name,
-      price: price,
-      stock: stock
+      name, price, stock
     })
   });
 
   render();
 }
 
-// ❌ Delete plant
+// ❌ Delete
 async function deletePlant(index){
   if(!unlocked) return;
 
@@ -122,21 +92,22 @@ async function deletePlant(index){
     body: JSON.stringify({
       password: PASSWORD,
       action: "delete",
-      index: index
+      index
     })
   });
 
   render();
 }
 
-// 🎨 Render list
+// 🎨 Render
 async function render(){
   const list = document.getElementById("list");
   list.innerHTML = "Loading...";
 
   try {
     const plants = await load();
-    list.innerHTML = "";
+
+    list.innerHTML = plants.length ? "" : "No plants yet 🌱";
 
     plants.forEach((p,i)=>{
       list.innerHTML += `
@@ -149,7 +120,7 @@ async function render(){
     });
 
   } catch (err){
-    list.innerHTML = "Error loading data 😭";
+    list.innerHTML = "⚠️ Error loading data";
     console.error(err);
   }
 }
