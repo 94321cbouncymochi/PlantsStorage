@@ -3,11 +3,33 @@
 <head>
   <title>🌿 Plant Inventory</title>
   <style>
-    body { font-family: Arial; background:#0f172a; color:white; text-align:center; }
-    input, button { margin:5px; padding:8px; border-radius:8px; border:none; }
-    button { background:#22c55e; color:black; cursor:pointer; }
-    .locked { opacity:0.4; pointer-events:none; }
-    .plant { background:#1e293b; margin:10px; padding:10px; border-radius:10px; }
+    body {
+      font-family: Arial;
+      background:#0f172a;
+      color:white;
+      text-align:center;
+    }
+    input, button {
+      margin:5px;
+      padding:8px;
+      border-radius:8px;
+      border:none;
+    }
+    button {
+      background:#22c55e;
+      color:black;
+      cursor:pointer;
+    }
+    .locked {
+      opacity:0.4;
+      pointer-events:none;
+    }
+    .plant {
+      background:#1e293b;
+      margin:10px;
+      padding:10px;
+      border-radius:10px;
+    }
   </style>
 </head>
 <body>
@@ -33,7 +55,8 @@ const API_URL = "https://script.google.com/macros/s/AKfycbz0ICMA2nECvVGIhrJwHhs5
 const PASSWORD = "compass1550";
 
 let unlocked = false;
-let plantsCache = []; // 🧠 local cache
+let plantsCache = [];
+let editingIndex = null;
 
 // 🔓 Unlock
 function unlock(){
@@ -48,7 +71,7 @@ function unlock(){
   }
 }
 
-// 📥 Load (sync from sheet)
+// 📥 Load
 async function load(){
   const res = await fetch(API_URL);
   const data = await res.json();
@@ -60,7 +83,7 @@ async function load(){
   }));
 }
 
-// ➕ Add (INSTANT UI FIRST)
+// ➕ Add (instant UI)
 async function addPlant(){
   if(!unlocked) return;
 
@@ -70,12 +93,10 @@ async function addPlant(){
 
   const newPlant = {name, price, stock};
 
-  // 🌟 1. Update UI instantly
   plantsCache.push(newPlant);
   render();
 
   try {
-    // 🌐 2. Send to server
     await fetch(API_URL, {
       method: "POST",
       body: JSON.stringify({
@@ -84,26 +105,22 @@ async function addPlant(){
         name, price, stock
       })
     });
-  } catch (err){
-    // ❌ rollback if failed
+  } catch {
     plantsCache.pop();
     alert("Failed to save 😭");
     render();
   }
 }
 
-// ❌ Delete (INSTANT UI FIRST)
+// ❌ Delete (instant UI)
 async function deletePlant(index){
   if(!unlocked) return;
 
   const removed = plantsCache[index];
-
-  // 🌟 1. Remove instantly
   plantsCache.splice(index, 1);
   render();
 
   try {
-    // 🌐 2. Send to server
     await fetch(API_URL, {
       method: "POST",
       body: JSON.stringify({
@@ -112,32 +129,93 @@ async function deletePlant(index){
         index
       })
     });
-  } catch (err){
-    // ❌ rollback if failed
+  } catch {
     plantsCache.splice(index, 0, removed);
     alert("Delete failed 😭");
     render();
   }
 }
 
-// 🎨 Render from cache (NOT from server)
+// ✏️ Start editing
+function startEdit(index){
+  editingIndex = index;
+  render();
+}
+
+// 💾 Save edit
+async function saveEdit(index){
+  const name = document.getElementById("edit-name").value;
+  const price = document.getElementById("edit-price").value;
+  const stock = document.getElementById("edit-stock").value;
+
+  const old = {...plantsCache[index]};
+
+  plantsCache[index] = {name, price, stock};
+  editingIndex = null;
+  render();
+
+  try {
+    await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        password: PASSWORD,
+        action: "delete",
+        index
+      })
+    });
+
+    await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        password: PASSWORD,
+        action: "add",
+        name, price, stock
+      })
+    });
+
+  } catch {
+    plantsCache[index] = old;
+    alert("Edit failed 😭");
+    render();
+  }
+}
+
+// 🎨 Render
 function render(){
   const list = document.getElementById("list");
 
   list.innerHTML = plantsCache.length ? "" : "No plants yet 🌱";
 
   plantsCache.forEach((p,i)=>{
-    list.innerHTML += `
-      <div class="plant">
-        <b>${p.name}</b><br>
-        💰 $${p.price} | 📦 ${p.stock}
-        ${unlocked ? `<br><button onclick="deletePlant(${i})">Delete</button>` : ""}
-      </div>
-    `;
+
+    if(editingIndex === i){
+      list.innerHTML += `
+        <div class="plant">
+          <input id="edit-name" value="${p.name}">
+          <input id="edit-price" value="${p.price}">
+          <input id="edit-stock" value="${p.stock}">
+          <br>
+          <button onclick="saveEdit(${i})">Save 💾</button>
+        </div>
+      `;
+    } else {
+      list.innerHTML += `
+        <div class="plant">
+          <b>${p.name}</b><br>
+          💰 $${p.price} | 📦 ${p.stock}
+          ${unlocked ? `
+            <br>
+            <button onclick="startEdit(${i})">Edit ✏️</button>
+            <button onclick="deletePlant(${i})">Delete ❌</button>
+          ` : ""}
+        </div>
+      `;
+    }
+
   });
 }
 
-// 🔄 Initial load
+// 🔄 Init
 async function init(){
   document.getElementById("list").innerHTML = "Loading...";
   await load();
