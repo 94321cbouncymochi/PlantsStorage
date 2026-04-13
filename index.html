@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>🌿 Plant Inventory</title>
+  <style>
+    body {
+      font-family: Arial;
+      background:#0f172a;
+      color:white;
+      text-align:center;
+    }
+    input, button {
+      margin:5px;
+      padding:8px;
+      border-radius:8px;
+      border:none;
+    }
+    button {
+      background:#22c55e;
+      color:black;
+      cursor:pointer;
+    }
+    .locked {
+      opacity:0.4;
+      pointer-events:none;
+    }
+    .plant {
+      background:#1e293b;
+      margin:10px;
+      padding:10px;
+      border-radius:10px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🌱 Plant Inventory</h1>
+
+<input type="password" id="password" placeholder="Enter password">
+<button onclick="unlock()">Unlock 🔐</button>
+
+<div id="editor" class="locked">
+  <h2>Add Plant</h2>
+  <input id="name" placeholder="Plant name">
+  <input id="price" placeholder="Price">
+  <input id="stock" placeholder="Stock">
+  <button onclick="addPlant()">Add</button>
+</div>
+
+<h2>Inventory</h2>
+<div id="list">Loading...</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbz0ICMA2nECvVGIhrJwHhs5bcN0QAd_TfOcJWDr-p-mkq6mw_x_NQnpHoSUADOv3syr/exec";
+const PASSWORD = "compass1550";
+
+let unlocked = false;
+
+// 🔐 Quad Base64 (still here for fun)
+function encode4(str){
+  for(let i=0;i<4;i++) str = btoa(str);
+  return str;
+}
+function decode4(str){
+  for(let i=0;i<4;i++) str = atob(str);
+  return str;
+}
+
+// 🔓 Unlock editor
+function unlock(){
+  const input = document.getElementById("password").value;
+  if(input === PASSWORD){
+    unlocked = true;
+    document.getElementById("editor").classList.remove("locked");
+    alert("Unlocked 🌿");
+    render();
+  } else {
+    alert("Wrong password!");
+  }
+}
+
+// 📥 Load plants from Google Sheets
+async function load(){
+  const res = await fetch(API_URL);
+  const data = await res.json();
+
+  return data.slice(1).map(row => ({
+    name: row[0],
+    price: row[1],
+    stock: row[2]
+  }));
+}
+
+// ➕ Add plant
+async function addPlant(){
+  if(!unlocked) return;
+
+  const name = document.getElementById("name").value;
+  const price = document.getElementById("price").value;
+  const stock = document.getElementById("stock").value;
+
+  await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      password: PASSWORD,
+      action: "add",
+      name: name,
+      price: price,
+      stock: stock
+    })
+  });
+
+  render();
+}
+
+// ❌ Delete plant
+async function deletePlant(index){
+  if(!unlocked) return;
+
+  await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      password: PASSWORD,
+      action: "delete",
+      index: index
+    })
+  });
+
+  render();
+}
+
+// 🎨 Render list
+async function render(){
+  const list = document.getElementById("list");
+  list.innerHTML = "Loading...";
+
+  try {
+    const plants = await load();
+    list.innerHTML = "";
+
+    plants.forEach((p,i)=>{
+      list.innerHTML += `
+        <div class="plant">
+          <b>${p.name}</b><br>
+          💰 $${p.price} | 📦 ${p.stock}
+          ${unlocked ? `<br><button onclick="deletePlant(${i})">Delete</button>` : ""}
+        </div>
+      `;
+    });
+
+  } catch (err){
+    list.innerHTML = "Error loading data 😭";
+    console.error(err);
+  }
+}
+
+render();
+</script>
+
+</body>
+</html>
